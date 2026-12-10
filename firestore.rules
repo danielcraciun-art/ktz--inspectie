@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function semnat() { return request.auth != null; }
+    function admin() {
+      return semnat() && request.auth.uid in get(/databases/$(database)/documents/config/admini).data.uids;
+    }
+    // rapoarte, poze, evidențe, lucrări: toți utilizatorii autentificați
+    match /rapoarte/{id} { allow read, write: if semnat(); }
+    match /foto/{id}     { allow read, write: if semnat(); }
+    match /evid/{id}     { allow read, write: if semnat(); }
+    match /lucrari/{id}  { allow read, write: if semnat(); }
+    // profilul fiecărui operator: îl citesc toți, îl modifică doar titularul sau administratorul
+    match /operatori/{uid} {
+      allow read: if semnat();
+      allow write: if semnat() && (request.auth.uid == uid || admin());
+    }
+    // lista administratorilor: o creează primul utilizator, apoi o modifică doar administratorii
+    match /config/admini {
+      allow read: if semnat();
+      allow create: if semnat() && !exists(/databases/$(database)/documents/config/admini)
+                    && request.resource.data.uids == [request.auth.uid];
+      allow update, delete: if admin();
+    }
+    // setările laboratorului: le citesc toți, le modifică doar administratorul
+    match /config/{doc} {
+      allow read: if semnat();
+      allow write: if doc != 'admini' && admin();
+    }
+  }
+}

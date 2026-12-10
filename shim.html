@@ -1,0 +1,86 @@
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+#fbLogin{position:fixed;inset:0;z-index:9999;background:#17191c;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,Segoe UI,Arial,sans-serif}
+#fbLogin form{background:#fff;border-radius:12px;padding:24px;width:min(360px,100%);display:flex;flex-direction:column;gap:10px;border-top:5px solid #f2b705}
+#fbLogin h1{margin:0;font-size:20px;color:#17191c}#fbLogin p{margin:0;color:#555;font-size:13px}
+#fbLogin input{font:16px inherit;padding:10px;border:1px solid #bbb;border-radius:8px}
+#fbLogin button{font:600 15px inherit;padding:11px;border:0;border-radius:8px;background:#f2b705;color:#17191c;cursor:pointer}
+#fbLogin .lnk{background:none;color:#555;font-weight:400;font-size:13px;padding:2px}
+#fbErr{color:#b00020;font-size:13px;min-height:1em}
+#fbOut{position:fixed;right:10px;bottom:10px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;z-index:50;font:12px system-ui;background:#fff;border:1px solid #ccc;border-radius:16px;padding:4px 10px;cursor:pointer;opacity:.85}
+@media (max-width:760px){#fbOut{bottom:auto;top:calc(6px + env(safe-area-inset-top,0px));right:6px;font-size:10px;padding:2px 8px}}
+#iosHelp{position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+#iosHelp div{background:#fff;border-radius:14px 14px 0 0;padding:20px;max-width:480px;font:15px system-ui}
+</style>
+<div id="fbLogin" hidden><form id="fbForm" autocomplete="on">
+<h1>Inspecție NDT teren</h1><p>Autentificare cu contul primit de la administrator.</p>
+<input id="fbEmail" type="email" placeholder="E-mail" autocomplete="username" required>
+<input id="fbPass" type="password" placeholder="Parolă" autocomplete="current-password" required>
+<button type="submit">Intră</button><button type="button" class="lnk" id="fbReset">Am uitat parola</button>
+<div id="fbErr" aria-live="polite"></div></form></div>
+<script>
+/* Inspecție NDT – versiunea proprie (Firebase). Înlocuiește serviciile din Claude (date, utilizator, descărcări, poze, instalare). */
+(function(){
+  firebase.initializeApp({apiKey:"AIzaSyDiffKClXlvlGSYbQoRGU_EIzDZ77q1AEY",authDomain:"ktz-weld-app.firebaseapp.com",projectId:"ktz-weld-app",storageBucket:"ktz-weld-app.firebasestorage.app",messagingSenderId:"681149027229",appId:"1:681149027229:web:100cb55df6b201238a9574"});
+  const auth=firebase.auth(), fs=firebase.firestore();
+  try{fs.settings({ignoreUndefinedProperties:true,merge:true})}catch(e){}
+  fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+  const $=id=>document.getElementById(id);
+  let readyRes;const ready=new Promise(r=>readyRes=r);let isAdmin=false;
+  const ERR={'auth/invalid-credential':'E-mail sau parolă greșită.','auth/wrong-password':'E-mail sau parolă greșită.','auth/user-not-found':'E-mail sau parolă greșită.','auth/too-many-requests':'Prea multe încercări. Încearcă peste câteva minute.','auth/network-request-failed':'Nu există conexiune la internet.','auth/invalid-email':'Adresa de e-mail nu e validă.'};
+  $('fbForm').addEventListener('submit',async e=>{e.preventDefault();$('fbErr').textContent='';try{await auth.signInWithEmailAndPassword($('fbEmail').value.trim(),$('fbPass').value)}catch(err){$('fbErr').textContent=ERR[err.code]||('Autentificarea a eșuat ('+err.code+').')}});
+  $('fbReset').addEventListener('click',async()=>{const m=$('fbEmail').value.trim();if(!m){$('fbErr').textContent='Scrie întâi adresa de e-mail.';return}try{await auth.sendPasswordResetEmail(m);$('fbErr').textContent='Ți-am trimis pe e-mail linkul de schimbare a parolei.'}catch(err){$('fbErr').textContent=ERR[err.code]||err.code}});
+  let started=false;
+  auth.onAuthStateChanged(async u=>{
+    if(!u){$('fbLogin').hidden=false;if(started)location.reload();return}
+    $('fbLogin').hidden=true;
+    if(started)return;started=true;
+    /* administrator: primul utilizator care intră devine administrator; ceilalți sunt adăugați de el în config/admini */
+    try{const r=fs.collection('config').doc('admini');const s=await r.get();
+      if(!s.exists){await r.set({uids:[u.uid],emails:[u.email]});isAdmin=true}
+      else isAdmin=(s.data().uids||[]).includes(u.uid);
+    }catch(e){isAdmin=false}
+    const b=document.createElement('button');b.id='fbOut';b.type='button';b.textContent=u.email+' · Ieșire';b.onclick=()=>{if(confirm('Ieși din cont?'))auth.signOut()};document.body.appendChild(b);
+    readyRes(u);
+  });
+  /* date: fiecare document e păstrat ca text JSON (acceptă orice structură a raportului) */
+  const enc=v=>({_j:JSON.stringify(v),_t:firebase.firestore.FieldValue.serverTimestamp(),_u:auth.currentUser?auth.currentUser.uid:null});
+  const dec=d=>{const x=d.data();if(!x)return undefined;if(typeof x._j==='string'){try{return JSON.parse(x._j)}catch(e){return{}}}return x};
+  const snapOf=qs=>({docs:qs.docs.map(d=>({id:d.id,data:()=>dec(d)})),size:qs.size});
+  const db={collection(c){const col=fs.collection(c);return{
+    onSnapshot(cb,err){return col.onSnapshot(qs=>cb(snapOf(qs)),err)},
+    doc(id){const r=col.doc(String(id));return{
+      async get(){const s=await r.get();return{exists:s.exists,id:s.id,data:()=>dec(s)}},
+      set:v=>{const p=r.set(enc(v));return Promise.race([p,new Promise(res=>setTimeout(res,1500))])},
+      delete:()=>r.delete(),
+      async acquire(){return{acquired:true}}
+    }}}}};
+  /* poze: comprimate și păstrate în baza de date (planul gratuit Spark nu are Storage) */
+  async function shrink(blob){const bm=await createImageBitmap(blob);let w=bm.width,h=bm.height,mx=1600,q=.72;
+    for(let k=0;k<6;k++){const s=Math.min(1,mx/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.round(w*s);cv.height=Math.round(h*s);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);
+      const url=cv.toDataURL('image/jpeg',q);if(url.length<700000)return url;mx=Math.round(mx*.8);q=Math.max(.5,q-.06)}
+    throw new Error('foto prea mare')}
+  const cache={};
+  window.__bu=async id=>{if(cache[id])return cache[id];const s=await fs.collection('foto').doc(id).get();const d=s.exists?s.data().d:'';const b=await (await fetch(d)).blob();return cache[id]=URL.createObjectURL(b)};
+  window.__bimg=(im,id)=>{window.__bu(id).then(u=>im.src=u).catch(()=>{})};
+  const assets={async upload(blob){const d=await shrink(blob);const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    const p=fs.collection('foto').doc(id).set({d,_u:auth.currentUser.uid,_t:firebase.firestore.FieldValue.serverTimestamp()});await Promise.race([p,new Promise(r=>setTimeout(r,1500))]);
+    cache[id]=URL.createObjectURL(blob);return{id}}};
+  /* descărcări: fișier salvat direct pe dispozitiv */
+  const downloads={async save({filename,data}){const b=data instanceof Blob?data:new Blob([data]);
+    if(navigator.canShare&&/iPhone|iPad|Android/i.test(navigator.userAgent)){try{const f=new File([b],filename,{type:b.type||'application/octet-stream'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:filename});return{ok:true}}}catch(e){if(e&&e.name==='AbortError'){const x=new Error('declined');x.code='declined';throw x}}}
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);return{ok:true}}};
+  /* instalare ca aplicație (PWA) */
+  let bip=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;const B=$('bInst');if(B&&!standalone()){B.hidden=false;B.onclick=async()=>{await desktop.install.request();B.hidden=true}}});
+  const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const desktop={install:{async state(){if(standalone())return'installed-here';return(bip||ios)?'available':'unavailable'},
+    async request(){if(bip){bip.prompt();await bip.userChoice;bip=null;return}
+      if(ios){const d=document.createElement('div');d.id='iosHelp';d.innerHTML='<div><b>Instalare pe iPhone / iPad</b><p>1. Apasă butonul de partajare <b>□↑</b> din Safari (jos sau sus).<br>2. Alege <b>„Adaugă pe ecranul principal”</b>.<br>3. Apasă <b>Adaugă</b>.</p><p style="color:#666;font-size:13px">Instalarea pe iPhone merge doar din Safari.</p><button type="button" style="padding:10px 18px;border:0;border-radius:8px;background:#f2b705;font-weight:600">Am înțeles</button></div>';d.onclick=()=>d.remove();document.body.appendChild(d)}}}};
+  const user={id:async()=>(await ready).uid,canEdit:async()=>{await ready;return isAdmin}};
+  window.claude={use:async n=>{await ready;return n==='db'?db:n==='user'?user:n==='assets'?assets:n==='downloads'?downloads:n==='desktop'?desktop:null}};
+  if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+})();
+</script>
