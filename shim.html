@@ -43,8 +43,24 @@
       else isAdmin=(s.data().uids||[]).includes(u.uid);
     }catch(e){isAdmin=false}
     const b=document.createElement('button');b.id='fbOut';b.type='button';b.textContent=u.email+' · Ieșire';b.onclick=()=>{if(confirm('Ieși din cont?'))auth.signOut()};document.body.appendChild(b);
-    readyRes(u);
+    readyRes(u);addPwd();
   });
+  /* schimbarea parolei din Setări */
+  function addPwd(){const anchor=$('profMsg');if(!anchor||$('pwBox'))return;
+    const d=document.createElement('div');d.id='pwBox';d.style.cssText='margin:6px 0 14px';
+    d.innerHTML='<h2 style="margin-top:12px">Schimbă parola</h2><div class="g"><div><label for="pwOld">Parola actuală</label><input id="pwOld" type="password" autocomplete="current-password"></div><div><label for="pwNew">Parola nouă (minim 6 caractere)</label><input id="pwNew" type="password" autocomplete="new-password"></div><div><label for="pwNew2">Repetă parola nouă</label><input id="pwNew2" type="password" autocomplete="new-password"></div></div><button type="button" id="pwGo" style="margin-top:8px">Schimbă parola</button><p id="pwMsg" style="min-height:20px;margin:6px 0 0"></p>';
+    anchor.after(d);
+    const msg=(t,bad)=>{const m=$('pwMsg');m.textContent=t;m.style.color=bad?'var(--bad)':'var(--ok)'};
+    $('pwGo').addEventListener('click',async()=>{const o=$('pwOld').value,n=$('pwNew').value,n2=$('pwNew2').value,u=auth.currentUser;
+      if(!o||!n){msg('Completează parola actuală și parola nouă.',1);return}
+      if(n.length<6){msg('Parola nouă trebuie să aibă minim 6 caractere.',1);return}
+      if(n!==n2){msg('Parolele noi nu coincid.',1);return}
+      $('pwGo').disabled=true;
+      try{await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,o));await u.updatePassword(n);
+        ['pwOld','pwNew','pwNew2'].forEach(k=>$(k).value='');msg('Parola a fost schimbată.')}
+      catch(err){const c=err&&err.code;msg(c==='auth/invalid-credential'||c==='auth/wrong-password'?'Parola actuală e greșită.':c==='auth/weak-password'?'Parola nouă e prea slabă.':c==='auth/too-many-requests'?'Prea multe încercări. Încearcă peste câteva minute.':c==='auth/network-request-failed'?'Nu există conexiune la internet.':'Schimbarea parolei a eșuat ('+c+').',1)}
+      finally{$('pwGo').disabled=false}});
+  }
   /* date: fiecare document e păstrat ca text JSON (acceptă orice structură a raportului) */
   const enc=v=>({_j:JSON.stringify(v),_t:firebase.firestore.FieldValue.serverTimestamp(),_u:auth.currentUser?auth.currentUser.uid:null});
   const dec=d=>{const x=d.data();if(!x)return undefined;if(typeof x._j==='string'){try{return JSON.parse(x._j)}catch(e){return{}}}return x};
