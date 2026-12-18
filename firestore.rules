@@ -10,6 +10,10 @@ service cloud.firestore {
     match /foto/{id}     { allow read, write: if semnat(); }
     match /evid/{id}     { allow read, write: if semnat(); }
     match /lucrari/{id}  { allow read, write: if semnat(); }
+    // gestiune laborator: comenzi, echipamente, clienți
+    match /comenzi/{id}  { allow read, write: if semnat(); }
+    match /echip/{id}    { allow read, write: if semnat(); }
+    match /clienti/{id}  { allow read, write: if semnat(); }
     // profilul fiecărui operator: îl citesc toți, îl modifică doar titularul sau administratorul
     match /operatori/{uid} {
       allow read: if semnat();

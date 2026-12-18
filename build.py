@@ -5,7 +5,7 @@ s=open(src).read()
 def R(a,b,n=1):
     global s
     assert s.count(a)==n,(a[:70],s.count(a)); s=s.replace(a,b)
-R('<title>Inspecție NDT teren</title>','<title>Inspecție NDT teren</title>\n<link rel="manifest" href="manifest.webmanifest">\n<meta name="theme-color" content="#17191c">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Inspecție NDT">')
+R('<title>KTZ WELD PROJECT – Inspecție NDT teren</title>','<title>KTZ WELD PROJECT – Inspecție NDT teren</title>\n<link rel="manifest" href="manifest.webmanifest">\n<meta name="theme-color" content="#17191c">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Inspecție NDT">')
 i=s.index('<body'); j=s.index('>',i)+1
 s=s[:j]+'\n'+open('shim.html').read()+'\n'+s[j:]
 R("const url=ref.startsWith('a:')?'/_blob/'+ref.slice(2):photos[ref];window.__annotate(url,blob=>putPhoto(i,blob,j))","(async()=>{const url=ref.startsWith('a:')?await __bu(ref.slice(2)):photos[ref];window.__annotate(url,blob=>putPhoto(i,blob,j))})()")
